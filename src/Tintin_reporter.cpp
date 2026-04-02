@@ -62,7 +62,6 @@ void Tintin_reporter::log(const std::string &level,
         return; // Fail silently if we can't write to the file
     }
 
-    // Get current time
     std::time_t now = std::time(nullptr);
     char timeBuffer[80];
 
