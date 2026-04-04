@@ -9,17 +9,17 @@
 
 class Server {
   public:
-    Server(Tintin_reporter &logger, int port);
+    Server();
+    Server(Tintin_reporter *logger, int port);
     ~Server();
 
-    // Prevent copying (Modern C++ way to enforce safe resource management)
-    Server(const Server &other) = delete;
-    Server &operator=(const Server &other) = delete;
+    Server(const Server &other);
+    Server &operator=(const Server &other);
 
     void run();
 
   private:
-    Tintin_reporter &_logger;
+    Tintin_reporter *_logger;
     int _server_fd;
     int _port;
     std::unordered_map<int, std::string> _clients;

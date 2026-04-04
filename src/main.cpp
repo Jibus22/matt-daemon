@@ -53,7 +53,7 @@ int main() {
     }
 
     logger.info("Creating server.");
-    Server server(logger, 4242);
+    Server server(&logger, 4242);
 
     logger.info("Entering Daemon mode.");
 

@@ -8,19 +8,21 @@
 
 #define MAX_CLIENTS 3
 
-Server::Server(Tintin_reporter &logger, int port)
+Server::Server() : _logger(nullptr), _server_fd(-1), _port(0) {};
+
+Server::Server(Tintin_reporter *logger, int port)
     : _logger(logger), _port(port) {
     int opt = 1;
     struct sockaddr_in address;
 
     if ((_server_fd = socket(AF_INET, SOCK_STREAM, 0)) == 0) {
-        _logger.error("Socket creation failed: " +
-                      std::string(strerror(errno)));
+        _logger->error("Socket creation failed: " +
+                       std::string(strerror(errno)));
         exit(EXIT_FAILURE);
     }
 
     if (setsockopt(_server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt))) {
-        _logger.error("Setsockopt failed: " + std::string(strerror(errno)));
+        _logger->error("Setsockopt failed: " + std::string(strerror(errno)));
         close(_server_fd);
         exit(EXIT_FAILURE);
     }
@@ -30,19 +32,35 @@ Server::Server(Tintin_reporter &logger, int port)
     address.sin_port = htons(_port);
 
     if (bind(_server_fd, (struct sockaddr *)&address, sizeof(address)) < 0) {
-        _logger.error("Bind failed on port " + std::to_string(_port) + ": " +
-                      std::string(strerror(errno)));
+        _logger->error("Bind failed on port " + std::to_string(_port) + ": " +
+                       std::string(strerror(errno)));
         close(_server_fd);
         exit(EXIT_FAILURE);
     }
 
     if (listen(_server_fd, 10) < 0) {
-        _logger.error("Listen failed: " + std::string(strerror(errno)));
+        _logger->error("Listen failed: " + std::string(strerror(errno)));
         close(_server_fd);
         exit(EXIT_FAILURE);
     }
 
-    _logger.info("Server created.");
+    _logger->info("Server created.");
+}
+
+Server::Server(const Server &other)
+    : _logger(other._logger), _port(other._port) {
+    _server_fd = -1;
+}
+
+Server &Server::operator=(const Server &other) {
+    if (this != &other) {
+        cleanUp(); // Safely close our own socket before overwriting
+        _logger = other._logger;
+        _port = other._port;
+        _server_fd = -1;
+        _clients.clear();
+    }
+    return *this;
 }
 
 Server::~Server() { cleanUp(); }
@@ -77,12 +95,12 @@ void Server::run() {
         if (activity < 0) {
             if (errno == EINTR) {
                 if (g_state.signal_received) {
-                    _logger.info("Signal handler.");
+                    _logger->info("Signal handler.");
                     g_state.signal_received = 0;
                 }
                 continue;
             }
-            _logger.error("Select error: " + std::string(strerror(errno)));
+            _logger->error("Select error: " + std::string(strerror(errno)));
             continue;
         }
 
@@ -116,13 +134,14 @@ void Server::run() {
                 int valread = read(client_sd, buffer, sizeof(buffer) - 1);
 
                 if (valread <= 0) {
+                    _logger->info("Client disconnected.");
                     close(client_sd);
                     it = _clients.erase(it);
                 } else {
                     it->second.append(buffer, valread);
 
                     if (it->second.length() > 4096) {
-                        _logger.warning(
+                        _logger->warning(
                             "Disconnecting abusive client: Line too "
                             "long (> 4096 bytes).");
                         close(client_sd);
@@ -138,10 +157,10 @@ void Server::run() {
 
                         if (!message.empty()) {
                             if (message == "quit") {
-                                _logger.info("Request quit.");
+                                _logger->info("Request quit.");
                                 g_state.running = 0; // Trigger graceful exit
                             } else {
-                                _logger.info("User input: " + message);
+                                _logger->info("User input: " + message);
                             }
                         }
                     }
